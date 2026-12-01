@@ -122,6 +122,16 @@ mozc_win32_resource_from_template(
 mozc_cc_qt_binary(
     name = "mozc_tool",
     visibility = ["//:__subpackages__"],
+    additional_linker_inputs = mozc_select(
+        oss_linux = [":mozkey-symbols.map"],
+        default = [],
+    ),
+    linkopts = mozc_select(
+        oss_linux = [
+            "-Wl,--version-script=$(location :mozkey-symbols.map)",
+        ],
+        default = [],
+    ),
     deps = [
         ":mozc_tool_main_lib",
     ] + mozc_select(

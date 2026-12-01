@@ -1,0 +1,15 @@
+{
+  local:
+    inflate*;
+    deflate*;
+    adler32*;
+    crc32*;
+    get_crc_table;
+    compress*;
+    uncompress*;
+    gz*;
+    zlib*;
+    zError;
+    zcalloc;
+    zcfree;
+};
