@@ -230,12 +230,12 @@ MozcEngine::~MozcEngine() {}
 
 void MozcEngine::setConfig(const RawConfig& config) {
   config_.load(config, true);
-  safeSaveAsIni(config_, "conf/mozc.conf");
+  safeSaveAsIni(config_, "conf/mozkey.conf");
   ResetClientPool();
 }
 
 void MozcEngine::reloadConfig() {
-  readAsIni(config_, "conf/mozc.conf");
+  readAsIni(config_, "conf/mozkey.conf");
   ResetClientPool();
 }
 void MozcEngine::activate(const fcitx::InputMethodEntry& /*entry*/,

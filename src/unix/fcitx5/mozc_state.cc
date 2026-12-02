@@ -80,7 +80,11 @@ MozcState::MozcState(InputContext* ic, MozcEngine* engine)
   }
 }
 
-MozcState::~MozcState() { MOZC_VLOG(1) << "MozcState destroyed."; }
+MozcState::~MozcState() {
+  active_ = false;
+  CancelDelayedCommand();
+  MOZC_VLOG(1) << "MozcState destroyed.";
+}
 
 void MozcState::UpdatePreeditMethod() {
   mozc::config::Config config;
@@ -290,6 +294,7 @@ void MozcState::SelectCandidate(int32_t id) {
 
 // This function is called from SCIM framework.
 void MozcState::Reset() {
+  CancelDelayedCommand();
   MOZC_VLOG(1) << "resetim";
   std::string error;
   mozc::commands::Output raw_response;
@@ -318,6 +323,8 @@ bool MozcState::Paging(bool prev) {
 
 // This function is called when the ic gets focus.
 void MozcState::FocusIn() {
+  CancelDelayedCommand();
+  active_ = true;
   MOZC_VLOG(1) << "MozcState::FocusIn()";
 
   UpdatePreeditMethod();
@@ -326,6 +333,8 @@ void MozcState::FocusIn() {
 
 // This function is called when the ic loses focus.
 void MozcState::FocusOut(const InputContextEvent& event) {
+  active_ = false;
+  CancelDelayedCommand();
   MOZC_VLOG(1) << "MozcState::FocusOut()";
   std::string error;
   mozc::commands::Output raw_response;
@@ -441,6 +450,58 @@ bool MozcState::SendCommand(
   return TrySendRawCommand(session_command, new_output, &error);
 }
 
+void MozcState::ScheduleDelayedCommand(
+    const mozc::commands::SessionCommand& command,
+    uint32_t delay_millisec) {
+  if (!active_ || delay_millisec == 0) {
+    return;
+  }
+
+  constexpr size_t kMaxDelayedCommands = 512;
+
+  if (delayed_timers_.size() >= kMaxDelayedCommands) {
+    return;
+  }
+
+  const uint64_t timer_id = ++next_delayed_timer_id_;
+
+  auto timer = engine_->instance()->eventLoop().addTimeEvent(
+      CLOCK_MONOTONIC,
+      now(CLOCK_MONOTONIC) +
+          static_cast<uint64_t>(delay_millisec) * 1000,
+      0,
+      [this, command, timer_id](EventSourceTime*, uint64_t) {
+        auto it = delayed_timers_.find(timer_id);
+
+        if (it == delayed_timers_.end()) {
+          return true;
+        }
+
+        auto current_timer = std::move(it->second);
+        delayed_timers_.erase(it);
+
+        if (!active_ || !ic_->hasFocus() ||
+            engine_->instance()->inputMethod(ic_) != "mozkey") {
+          return true;
+        }
+
+        mozc::commands::Output output;
+
+        if (SendCommand(command, &output) && output.consumed()) {
+          ParseResponse(output);
+        }
+
+        return true;
+      });
+
+  timer->setOneShot();
+  delayed_timers_.emplace(timer_id, std::move(timer));
+}
+
+void MozcState::CancelDelayedCommand() {
+  delayed_timers_.clear();
+}
+
 void MozcState::SetUsage(const std::string& title,
                          const std::string& description) {
   title_ = title;
@@ -470,6 +531,9 @@ MozcClientInterface* MozcState::GetClient() const {
   return client_.get();
 }
 
-void MozcState::ReleaseClient() { client_.reset(); }
+void MozcState::ReleaseClient() {
+  CancelDelayedCommand();
+  client_.reset();
+}
 
 }  // namespace fcitx

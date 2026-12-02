@@ -34,6 +34,7 @@
 #include <fcitx/event.h>
 #include <fcitx/inputcontextproperty.h>
 #include <fcitx/text.h>
+#include <fcitx-utils/event.h>
 
 #include <cstdint>
 #include <memory>
@@ -42,6 +43,8 @@
 #include "protocol/commands.pb.h"
 #include "protocol/config.pb.h"
 #include "unix/fcitx5/mozc_client_interface.h"
+
+#include <unordered_map>
 
 namespace fcitx {
 inline const int32_t kBadCandidateId = -12345;
@@ -101,6 +104,13 @@ class MozcState : public InputContextProperty {
   bool SendCommand(const mozc::commands::SessionCommand& session_command,
                    mozc::commands::Output* new_output);
 
+    // ここから追加
+  void ScheduleDelayedCommand(
+      const mozc::commands::SessionCommand& command,
+      uint32_t delay_millisec);
+
+  void CancelDelayedCommand();
+
   void SetUsage(const std::string& title, const std::string& description);
 
   void DrawAll();
@@ -159,6 +169,12 @@ class MozcState : public InputContextProperty {
   std::string url_;  // URL to be opened by a browser.
   std::string description_;
   std::string title_;
+
+  std::unordered_map<
+    uint64_t, std::unique_ptr<EventSourceTime>> delayed_timers_;
+
+  uint64_t next_delayed_timer_id_ = 0;
+  bool active_ = false;
 };
 
 }  // namespace fcitx

@@ -65,13 +65,21 @@ namespace {
 // Returns a position that determines a preedit cursor position _AND_ top-left
 // position of a candidate window. Note that we can't set these two positions
 // independently. That's a SCIM's limitation.
-uint32_t GetCursorPosition(const mozc::commands::Output& response) {
+uint32_t GetCursorPosition(
+    const mozc::commands::Output& response) {
   if (!response.has_preedit()) {
     return 0;
   }
+
+  if (response.live_conversion() ||
+      response.live_conversion_pending()) {
+    return response.preedit().cursor();
+  }
+
   if (response.preedit().has_highlighted_position()) {
     return response.preedit().highlighted_position();
   }
+
   return response.preedit().cursor();
 }
 
@@ -296,8 +304,21 @@ void MozcResponseParser::ExecuteCallback(const mozc::commands::Output& response,
   const mozc::commands::SessionCommand& callback_command =
       response.callback().session_command();
 
-  if (!callback_command.has_type()) {
+    if (!callback_command.has_type()) {
     LOG(ERROR) << "callback_command has no type";
+    return;
+  }
+
+    // Schedule delayed conversion commands on the Fcitx5 event loop.
+  if ((callback_command.type() ==
+           mozc::commands::SessionCommand::APPLY_LIVE_CONVERSION ||
+       callback_command.type() ==
+           mozc::commands::SessionCommand::APPLY_ZENZ_LIVE_CORRECTION) &&
+      response.callback().has_delay_millisec() &&
+      response.callback().delay_millisec() > 0) {
+    engine_->mozcState(ic)->ScheduleDelayedCommand(
+        callback_command,
+        response.callback().delay_millisec());
     return;
   }
 
@@ -372,7 +393,7 @@ bool MozcResponseParser::ParseResponse(const mozc::commands::Output& response,
   if (response.has_mode()) {
     mozc_state->SetCompositionMode(
         response.mode(), !engine_->deactivating() &&
-                             engine_->instance()->inputMethod(ic) == "mozc");
+                             engine_->instance()->inputMethod(ic) == "mozkey");
   }
 
   if (!response.consumed()) {
