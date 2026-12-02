@@ -18,7 +18,9 @@
 #include <vector>
 
 #include <arpa/inet.h>
+#if defined(__APPLE__)
 #include <crt_externs.h>
+#endif
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -32,9 +34,30 @@
 #include "zenz_scorer/llama_http_client.h"
 #include "zenz_scorer/llama_server_guard_protocol.h"
 
+#if defined(__linux__)
+extern char** environ;
+#endif
+
 namespace mozc {
 namespace zenz_scorer {
 namespace {
+char** GetProcessEnvironment() {
+#if defined(__APPLE__)
+    return *_NSGetEnviron();
+#elif defined(__linux__)
+    return ::environ;
+#else
+#error "Unsupported POSIX platform"
+#endif
+}
+
+int SendFlags() {
+#if defined(MSG_NOSIGNAL)
+  return MSG_NOSIGNAL;
+#else
+  return 0;
+#endif
+}
 
 constexpr size_t kApiKeyBytes = 32;
 constexpr int kMinimumContextSize = 64;
@@ -521,27 +544,28 @@ bool LlamaServerProcess::Spawn(std::string* error) {
     return false;
   }
 
-  // macOS SO_NOSIGPIPE prevents a dead guard from terminating the scorer
-  // while transferring a 64-byte key. No global signal handler is changed.
-#if defined(SO_NOSIGPIPE)
-  const int enabled = 1;
-  if (::setsockopt(key_channel[0], SOL_SOCKET, SO_NOSIGPIPE,
-                   &enabled, sizeof(enabled)) != 0) {
-    ClosePipe(output_pipe);
-    ClosePipe(lifetime_pipe);
-    ClosePipe(startup_pipe);
-    ClosePipe(key_channel);
-    *error = "guard_key_channel_nosigpipe_failed";
-    return false;
-  }
-#else
-  ClosePipe(output_pipe);
-  ClosePipe(lifetime_pipe);
-  ClosePipe(startup_pipe);
-  ClosePipe(key_channel);
-  *error = "guard_key_channel_nosigpipe_unavailable";
-  return false;
-#endif
+  // Prevent a dead guard from terminating the scorer with SIGPIPE.
+  // macOS uses SO_NOSIGPIPE; Linux uses MSG_NOSIGNAL.
+  // No global signal handler is changed.
+  #if defined(SO_NOSIGPIPE)
+    const int enabled = 1;
+    if (::setsockopt(key_channel[0], SOL_SOCKET, SO_NOSIGPIPE,
+                     &enabled, sizeof(enabled)) != 0) {
+      ClosePipe(output_pipe);
+      ClosePipe(lifetime_pipe);
+      ClosePipe(startup_pipe);
+      ClosePipe(key_channel);
+      *error = "guard_key_channel_nosigpipe_failed";
+      return false;
+    }
+  #elif !defined(MSG_NOSIGNAL)
+      ClosePipe(output_pipe);
+      ClosePipe(lifetime_pipe);
+      ClosePipe(startup_pipe);
+      ClosePipe(key_channel);
+      *error = "guard_key_channel_nosigpipe_unavailable";
+      return false;
+  #endif
 
   posix_spawn_file_actions_t actions;
   int result = ::posix_spawn_file_actions_init(&actions);
@@ -580,6 +604,21 @@ bool LlamaServerProcess::Spawn(std::string* error) {
       result = ::posix_spawn_file_actions_addclose(&actions, fd);
     }
   }
+  #if defined(__linux__)
+  // Close unrelated descriptors while preserving the guard protocol FDs.
+  for (int fd = STDERR_FILENO + 1;
+         fd < kGuardLifetimeFd; ++fd) {
+      if (result == 0) {
+        result = ::posix_spawn_file_actions_addclose(
+            &actions, fd);
+      }
+    }
+
+    if (result == 0) {
+      result = ::posix_spawn_file_actions_addclosefrom_np(
+          &actions, kGuardApiKeyFd + 1);
+    }
+  #endif
   posix_spawnattr_t attributes;
   bool attr_initialized = false;
   if (result == 0) {
@@ -598,8 +637,9 @@ bool LlamaServerProcess::Spawn(std::string* error) {
   }
   pid_t guard_pid = -1;
   if (result == 0) {
-    result = ::posix_spawn(&guard_pid, options_.guard_executable_path.c_str(),
-                           &actions, &attributes, argv.data(), *_NSGetEnviron());
+      result = ::posix_spawn(
+          &guard_pid, options_.guard_executable_path.c_str(),
+          &actions, &attributes, argv.data(), GetProcessEnvironment());
   }
   if (attr_initialized) {
     ::posix_spawnattr_destroy(&attributes);
@@ -629,7 +669,8 @@ bool LlamaServerProcess::Spawn(std::string* error) {
   size_t key_bytes = 0;
   while (key_bytes < api_key_.size()) {
     const ssize_t sent = ::send(key_channel[0],
-        api_key_.data() + key_bytes, api_key_.size() - key_bytes, 0);
+        api_key_.data() + key_bytes,
+        api_key_.size() - key_bytes, SendFlags());
     if (sent > 0) {
       key_bytes += static_cast<size_t>(sent);
     } else if (sent < 0 && errno == EINTR) {

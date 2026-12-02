@@ -63,7 +63,13 @@ bool WriteAll(int fd, const void *data, size_t size) {
   size_t remaining = size;
 
   while (remaining > 0) {
-    const ssize_t written = ::send(fd, current, remaining, 0);
+    #if defined(MSG_NOSIGNAL)
+        const ssize_t written =
+            ::send(fd, current, remaining, MSG_NOSIGNAL);
+    #else
+        const ssize_t written =
+            ::send(fd, current, remaining, 0);
+    #endif
     if (written > 0) {
       current += written;
       remaining -= static_cast<size_t>(written);
@@ -294,9 +300,12 @@ int SendProbeRequest() {
 
   std::cout << "Response status = " << response.status << '\n';
   std::cout << "Response value bytes = " << value.size() << '\n';
+  std::cout << "Response value = " << value << '\n';
+  std::cout << "Response latency = "
+            << response.latency_msec << " ms\n";
 
   if (!debug.empty()) {
-    std::cout << "Response debug = " << debug << '\n';
+      std::cout << "Response debug = " << debug << '\n';
   }
 
   if (response.status != kZenzWireStatusOk) {

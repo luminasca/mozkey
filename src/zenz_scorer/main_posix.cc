@@ -7,7 +7,12 @@
 #include <vector>
 
 #include <limits.h>
+
+#if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#endif
 
 #include "zenz/zenz_unix_socket_path.h"
 #include "zenz_scorer/posix_runtime.h"
@@ -34,8 +39,10 @@ std::string JoinPath(std::string_view directory, std::string_view name) {
 }
 
 std::string GetExecutablePath() {
+#if defined(__APPLE__)
   uint32_t size = PATH_MAX;
   std::vector<char> buffer(size, '\0');
+
   if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
     buffer.assign(size, '\0');
     if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
@@ -48,6 +55,29 @@ std::string GetExecutablePath() {
     return resolved;
   }
   return buffer.data();
+
+#elif defined(__linux__)
+  std::vector<char> buffer(PATH_MAX);
+
+  while (true) {
+    const ssize_t length = ::readlink(
+        "/proc/self/exe", buffer.data(), buffer.size());
+
+    if (length < 0) {
+      return "";
+    }
+
+    if (static_cast<size_t>(length) < buffer.size()) {
+      return std::string(
+          buffer.data(), static_cast<size_t>(length));
+    }
+
+    buffer.resize(buffer.size() * 2);
+  }
+
+#else
+  return "";
+#endif
 }
 
 std::string DirectoryName(std::string_view path) {
@@ -62,7 +92,16 @@ std::string DirectoryName(std::string_view path) {
 }
 
 mozc::zenz_scorer::PosixScorerRuntimeOptions LoadRuntimeOptions() {
-  const std::string executable_directory = DirectoryName(GetExecutablePath());
+  const std::string executable_path = GetExecutablePath();
+
+    if (executable_path.empty()) {
+      std::cerr << "[mozc-zenz-scorer] "
+                   "failed to resolve executable path\n";
+      std::exit(EXIT_FAILURE);
+    }
+
+    const std::string executable_directory =
+        DirectoryName(executable_path);
 
   mozc::zenz_scorer::PosixScorerRuntimeOptions options;
   options.socket_path = mozc::zenz::GetZenzUnixSocketPath();

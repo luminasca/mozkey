@@ -1,7 +1,7 @@
 // Dedicated owner of a single llama-server child.  The scorer is the only
 // writer of the lifetime pipe; EOF also works when the scorer is SIGKILLed.
-#if !defined(__APPLE__)
-#error "llama_server_guard is only supported on macOS"
+#if !defined(__APPLE__) && !defined(__linux__)
+#error "llama_server_guard is only supported on macOS and Linux"
 #endif
 
 #include <cerrno>
@@ -202,6 +202,21 @@ int RunGuard(const char* const* argv) {
   if (rc == 0) {
     rc = ::posix_spawn_file_actions_addclose(&actions, guard_pipe[1]);
   }
+
+  #if defined(__linux__)
+    // Preserve only standard descriptors and worker lifetime pipes.
+    for (int fd = STDERR_FILENO + 1;
+         fd < kWorkerScorerFd; ++fd) {
+      if (rc == 0) {
+        rc = ::posix_spawn_file_actions_addclose(&actions, fd);
+      }
+    }
+
+    if (rc == 0) {
+      rc = ::posix_spawn_file_actions_addclosefrom_np(
+          &actions, kWorkerGuardFd + 1);
+    }
+  #endif
 
   posix_spawnattr_t attributes;
   bool attr_initialized = false;
