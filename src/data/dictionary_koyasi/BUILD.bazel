@@ -33,3 +33,12 @@ filegroup(
         allow_empty = True,
     ),
 )
+
+filegroup(
+    name = "mozcdic_ut_daily_core_local",
+    srcs = [
+        "generated/profiled/koyasi-syntax-guard.txt",
+        "generated/profiled/mozcdic-ut-daily.txt",
+        "generated/profiled/mozcdic-ut-personal-names-daily.txt",
+    ],
+)
