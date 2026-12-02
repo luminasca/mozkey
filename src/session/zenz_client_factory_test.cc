@@ -4,7 +4,9 @@
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
-#if TARGET_OS_OSX
+#endif
+
+#if defined(__linux__) || (defined(__APPLE__) && TARGET_OS_OSX)
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -17,7 +19,6 @@
 
 #include "base/process.h"
 #endif  // TARGET_OS_OSX
-#endif  // __APPLE__
 
 #include "session/zenz_live_corrector.h"
 #include "testing/gunit.h"
@@ -30,14 +31,15 @@ TEST(ZenzClientFactoryTest, CreatesCurrentPlatformClient) {
   std::unique_ptr<ZenzClient> client = CreateZenzClient();
   ASSERT_NE(client, nullptr);
 
-#if defined(_WIN32) || (defined(__APPLE__) && TARGET_OS_OSX)
+#if defined(_WIN32) || defined(__linux__) || \
+    (defined(__APPLE__) && TARGET_OS_OSX)
   EXPECT_TRUE(client->IsAvailable());
 #else
   EXPECT_FALSE(client->IsAvailable());
 #endif
 }
 
-#if defined(__APPLE__) && TARGET_OS_OSX
+#if defined(__linux__) || (defined(__APPLE__) && TARGET_OS_OSX)
 
 // These tests launch only test-owned child processes; they do not start the
 // installed Zenz service or send signals to unrelated system processes.

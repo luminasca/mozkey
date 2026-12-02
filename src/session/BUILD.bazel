@@ -244,13 +244,19 @@ mozc_cc_library(
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/time",
-    ] + mozc_select(
-        macos = [
+    ] + select({
+        "@platforms//os:macos": [
             "//base:file_util",
             "//base:process",
             "//base:system_util",
         ],
-    ),
+        "@platforms//os:linux": [
+            "//base:file_util",
+            "//base:process",
+            "//base:system_util",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 mozc_cc_test(
@@ -260,11 +266,15 @@ mozc_cc_test(
     deps = [
         ":session",
         "//testing:gunit_main",
-    ] + mozc_select(
-        macos = [
+    ] + select({
+        "@platforms//os:macos": [
             "//base:process",
         ],
-    ),
+        "@platforms//os:linux": [
+            "//base:process",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 mozc_cc_test(
