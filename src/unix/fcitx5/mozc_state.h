@@ -104,7 +104,6 @@ class MozcState : public InputContextProperty {
   bool SendCommand(const mozc::commands::SessionCommand& session_command,
                    mozc::commands::Output* new_output);
 
-    // ここから追加
   void ScheduleDelayedCommand(
       const mozc::commands::SessionCommand& command,
       uint32_t delay_millisec);
@@ -170,8 +169,8 @@ class MozcState : public InputContextProperty {
   std::string description_;
   std::string title_;
 
-  std::unordered_map<
-    uint64_t, std::unique_ptr<EventSourceTime>> delayed_timers_;
+  std::unordered_map<uint64_t, std::unique_ptr<EventSourceTime>>
+    delayed_timers_;
 
   uint64_t next_delayed_timer_id_ = 0;
   bool active_ = false;

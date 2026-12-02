@@ -304,12 +304,12 @@ void MozcResponseParser::ExecuteCallback(const mozc::commands::Output& response,
   const mozc::commands::SessionCommand& callback_command =
       response.callback().session_command();
 
-    if (!callback_command.has_type()) {
+  if (!callback_command.has_type()) {
     LOG(ERROR) << "callback_command has no type";
     return;
   }
 
-    // Schedule delayed conversion commands on the Fcitx5 event loop.
+  // Schedule delayed conversion commands on the Fcitx5 event loop.
   if ((callback_command.type() ==
            mozc::commands::SessionCommand::APPLY_LIVE_CONVERSION ||
        callback_command.type() ==
